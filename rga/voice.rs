@@ -20,7 +20,6 @@ fn step(b: &mut Browser, action: &str, data: &str) -> Result<String> {
         Some("voice") => Err("Включите голосовой режим в ChatGPT"),
         Some("limit") => Err("Достигнут лимит ChatGPT"),
         Some("draft") => Err("Очистите черновик и вложения"),
-        Some("input") => Err("Не найдено поле для изображения"),
         Some("error") => Err("Ошибка ChatGPT. Проверьте вкладку"),
         Some(s @ ("busy" | "ready" | "attached" | "wait" | "clicked" | "done")) => Ok(s.into()),
         _ => Err("Проверьте страницу и голосовой режим"),
@@ -80,4 +79,27 @@ fn local_voice() {
     assert_eq!(b.eval("clicks"), Some(serde_json::json!(2)));
     b.eval("button.dataset.testid='quota-error'");
     assert!(busy(&mut b).is_err())
+}
+
+#[test]
+fn mobile_and_cancel() {
+    let mut b = crate::browser::fixture();
+    b.eval(r#"document.body.innerHTML='<form><textarea id="mobile-composer-prompt"></textarea><input type=file id="octane-mobile-composer-photos-input"><input type=file><button type=submit aria-label="Отправить сообщение"></button></form><button aria-label="Завершить голосовой режим"></button>';
+    let sent=0;
+    const form=document.querySelector('form');
+    form.onsubmit=e=>{e.preventDefault();sent++;form.lastChild.remove()};
+    form.onchange=e=>{if(e.target.id==='octane-mobile-composer-photos-input')form.insertAdjacentHTML('beforeend','<i data-testid="attachment"></i>')};
+    true"#).unwrap();
+    let jpeg = crate::capture::jpeg(&image::DynamicImage::new_rgb8(80, 50)).unwrap();
+    let active = AtomicBool::new(true);
+    send(&mut b, &jpeg, &active).unwrap();
+    b.eval("form.querySelector('button').disabled=true");
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            std::thread::sleep(Duration::from_millis(350));
+            active.store(false, Ordering::SeqCst);
+        });
+        assert_eq!(send(&mut b, &jpeg, &active), Err("Остановлено"));
+    });
+    assert_eq!(b.eval("sent"), Some(serde_json::json!(1)));
 }

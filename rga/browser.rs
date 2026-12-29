@@ -26,6 +26,7 @@ impl Browser {
             .args([
                 "--ozone-platform=wayland",
                 "--lang=ru",
+                "--window-size=1280,900",
                 "--app=https://chatgpt.com/",
             ]);
         Self::launch(cmd)
@@ -86,7 +87,10 @@ impl Browser {
         }
     }
     pub fn attach(&mut self) -> Option<()> {
-        self.session.clear();
+        if !self.session.is_empty() {
+            let session = std::mem::take(&mut self.session);
+            let _ = self.call("Target.detachFromTarget", json!({"sessionId":session}));
+        }
         let targets = self.call("Target.getTargets", json!({}))?;
         let mut pages = targets["targetInfos"].as_array()?.iter().filter(|p| {
             p["type"] == "page"
@@ -151,4 +155,22 @@ pub fn fixture() -> Browser {
 #[test]
 fn pipe() {
     assert_eq!(fixture().eval("2+2"), Some(json!(4)))
+}
+#[test]
+#[ignore = "Открывает сайт в Chromium без отправки сообщений"]
+fn site() {
+    let mut b = Browser::open().unwrap();
+    let mut attached = false;
+    for _ in 0..30 {
+        if !attached {
+            attached = b.attach().is_some();
+        }
+        if attached && b.eval("location.origin==='https://chatgpt.com' && !!document.querySelector('#prompt-textarea,textarea#mobile-composer-prompt,form[data-chatgpt-composer]')")==Some(json!(true)) {
+            let script = include_str!("voice.js");
+            assert_eq!(b.eval(&format!("({script})('probe','')")),Some(json!("voice")));
+            return
+        }
+        std::thread::sleep(Duration::from_millis(500))
+    }
+    panic!("Поле ввода не появилось")
 }
