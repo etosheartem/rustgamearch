@@ -1,0 +1,130 @@
+use crate::{
+    browser::Browser,
+    capture,
+    schedule::{Mode, Schedule},
+    voice,
+};
+use std::{
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+        mpsc::{Receiver, RecvTimeoutError, Sender},
+    },
+    time::{Duration, Instant},
+};
+
+pub enum Command {
+    Open,
+    Start(String, Mode, u64, Arc<AtomicBool>),
+    Snap,
+    Stop,
+    Quit,
+}
+#[derive(Clone, Copy)]
+pub enum Event {
+    Open,
+    Hide,
+    Toggle,
+    Status(&'static str),
+    Stopped(&'static str),
+    Show,
+    Manual,
+    Pause,
+    Exit,
+}
+struct Run {
+    output: String,
+    clock: Schedule,
+    active: Arc<AtomicBool>,
+}
+impl Run {
+    fn tick(&mut self, b: &mut Browser, manual: bool, tx: &Sender<Event>) -> voice::Result<()> {
+        let busy = voice::busy(b)?;
+        let due = self.clock.due(busy, Instant::now());
+        if busy || (!manual && !due) {
+            let _ = tx.send(Event::Status(if busy {
+                "Идёт разговор"
+            } else {
+                "Ожидание"
+            }));
+            return Ok(());
+        }
+        let _ = tx.send(Event::Status("Захват экрана"));
+        let frame = capture::grab(&self.output).ok_or("Монитор недоступен")?;
+        if self.clock.mode == Mode::Change {
+            let sig = capture::signature(&frame);
+            if !manual
+                && self
+                    .clock
+                    .previous
+                    .as_ref()
+                    .is_none_or(|old| !capture::changed(old, &sig))
+            {
+                self.clock.previous.get_or_insert(sig);
+                let _ = tx.send(Event::Status("Жду смены сцены"));
+                return Ok(());
+            }
+            self.clock.previous = Some(sig);
+        }
+        let jpeg = capture::jpeg(&frame).ok_or("Ошибка кодирования JPEG")?;
+        let _ = tx.send(Event::Status("Отправка кадра"));
+        voice::send(b, &jpeg, &self.active)?;
+        self.clock.sent(Instant::now());
+        let _ = tx.send(Event::Status("Кадр отправлен"));
+        Ok(())
+    }
+}
+pub fn work(rx: Receiver<Command>, tx: Sender<Event>) {
+    let mut browser: Option<Browser> = None;
+    let mut run: Option<Run> = None;
+    loop {
+        let command = rx.recv_timeout(Duration::from_millis(800));
+        let mut manual = false;
+        match command {
+            Ok(Command::Quit) | Err(RecvTimeoutError::Disconnected) => break,
+            Ok(Command::Stop) => {
+                run = None;
+                let _ = tx.send(Event::Stopped("Остановлено"));
+                continue;
+            }
+            Ok(Command::Open) => {
+                if !browser.as_mut().is_some_and(Browser::alive) {
+                    browser = Browser::open()
+                }
+                let _ = tx.send(Event::Status(if browser.is_some() {
+                    "Включите Voice в Chromium"
+                } else {
+                    "Не удалось запустить Chromium"
+                }));
+                continue;
+            }
+            Ok(Command::Start(output, mode, seconds, active)) => {
+                let Some(b) = browser.as_mut().and_then(|b| {
+                    b.attach()?;
+                    Some(b)
+                }) else {
+                    let _ = tx.send(Event::Stopped("Откройте ChatGPT и войдите в аккаунт"));
+                    continue;
+                };
+                if let Err(error) = voice::busy(b) {
+                    let _ = tx.send(Event::Stopped(error));
+                    continue;
+                }
+                run = Some(Run {
+                    output,
+                    clock: Schedule::new(mode, seconds, Instant::now()),
+                    active,
+                });
+            }
+            Ok(Command::Snap) => manual = true,
+            Err(RecvTimeoutError::Timeout) => {}
+        }
+        if let (Some(r), Some(b)) = (&mut run, &mut browser)
+            && r.active.load(Ordering::SeqCst)
+            && let Err(e) = r.tick(b, manual, &tx)
+        {
+            run = None;
+            let _ = tx.send(Event::Stopped(e));
+        }
+    }
+}
