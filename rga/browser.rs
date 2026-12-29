@@ -18,18 +18,21 @@ pub struct Browser {
 }
 
 impl Browser {
-    pub fn open() -> Option<Self> {
+    fn command() -> Option<Command> {
         let profile = std::path::PathBuf::from(std::env::var_os("HOME")?)
             .join(".local/share/rustgamearch/chromium");
         let mut cmd = Command::new("/usr/lib/chromium/chromium");
         cmd.arg(format!("--user-data-dir={}", profile.display()))
-            .args([
-                "--ozone-platform=wayland",
-                "--lang=ru",
-                "--window-size=1280,900",
-                "--app=https://chatgpt.com/",
-            ]);
-        Self::launch(cmd)
+            .arg("https://chatgpt.com/");
+        Some(cmd)
+    }
+    pub fn login() -> Option<Child> {
+        Self::command()?.spawn().ok()
+    }
+    pub fn open() -> Option<Self> {
+        let mut b = Self::launch(Self::command()?)?;
+        b.call("Browser.getVersion", json!({}))?;
+        Some(b)
     }
     fn launch(mut cmd: Command) -> Option<Self> {
         let (output, read) = UnixStream::pair().ok()?;
@@ -173,4 +176,17 @@ fn site() {
         std::thread::sleep(Duration::from_millis(500))
     }
     panic!("Поле ввода не появилось")
+}
+
+#[test]
+fn login_is_uncontrolled() {
+    let cmd = Browser::command().unwrap();
+    let args: Vec<_> = cmd.get_args().collect();
+    assert_eq!(args.len(), 2);
+    assert!(
+        args[0]
+            .to_string_lossy()
+            .ends_with("/.local/share/rustgamearch/chromium")
+    );
+    assert_eq!(args[1], "https://chatgpt.com/");
 }

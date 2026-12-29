@@ -52,9 +52,17 @@ fn main() {
     heading.set_markup("<span foreground='#6fe6c4' size='xx-large' weight='bold'>RGA</span>    <b>Игровой помощник</b>");
     heading.set_xalign(0.);
     root.add(&heading);
-    let open = Button::with_label("1.  Открыть ChatGPT");
-    root.add(&open);
-    let hint = Label::new(Some("Войдите в аккаунт и включите голосовой режим."));
+    let actions = gtk::Box::new(Horizontal, 10);
+    actions.set_homogeneous(true);
+    let login = Button::with_label("Войти в ChatGPT");
+    let open = Button::with_label("Открыть Voice");
+    actions.add(&login);
+    actions.add(&open);
+    root.add(&actions);
+    let hint = Label::new(Some(
+        "После входа закройте Chromium и нажмите
+«Открыть Voice». Включите голосовой режим.",
+    ));
     hint.set_xalign(0.);
     root.add(&hint);
     let settings = gtk::Box::new(Vertical, 10);
@@ -99,7 +107,7 @@ fn main() {
     let controls = gtk::Box::new(Horizontal, 10);
     controls.set_homogeneous(true);
     root.add(&controls);
-    let start = Button::with_label("2.  Начать");
+    let start = Button::with_label("Начать");
     start.set_widget_name("primary");
     let snap = Button::with_label("Отправить кадр");
     controls.add(&start);
@@ -127,6 +135,7 @@ fn main() {
         (&start, Event::Toggle),
         (&snap, Event::Manual),
         (&quit, Event::Exit),
+        (&login, Event::Login),
         (&open, Event::Open),
         (&hide, Event::Hide),
     ];
@@ -158,6 +167,9 @@ fn main() {
             match event {
                 Event::Show => window.present(),
                 Event::Hide => window.hide(),
+                Event::Login => {
+                    let _ = tx.send(Command::Login);
+                }
                 Event::Open => {
                     let _ = tx.send(Command::Open);
                 }
@@ -209,11 +221,11 @@ fn main() {
             }
         }
         settings.set_sensitive(!running);
-        open.set_sensitive(!running);
+        actions.set_sensitive(!running);
         start.set_label(if running {
             "Остановить"
         } else {
-            "2.  Начать"
+            "Начать"
         });
         start.set_sensitive(
             !stopping && (running || consent.is_active() && monitor.active().is_some()),

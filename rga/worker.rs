@@ -14,6 +14,7 @@ use std::{
 };
 
 pub enum Command {
+    Login,
     Open,
     Start(String, Mode, u64, Arc<AtomicBool>),
     Snap(Instant),
@@ -22,6 +23,7 @@ pub enum Command {
 }
 #[derive(Clone, Copy)]
 pub enum Event {
+    Login,
     Open,
     Hide,
     Toggle,
@@ -75,6 +77,7 @@ impl Run {
     }
 }
 pub fn work(rx: Receiver<Command>, tx: Sender<Event>) {
+    let mut login: Option<std::process::Child> = None;
     let mut browser: Option<Browser> = None;
     let mut run: Option<Run> = None;
     let mut last_tick = Instant::now();
@@ -88,15 +91,30 @@ pub fn work(rx: Receiver<Command>, tx: Sender<Event>) {
                 let _ = tx.send(Event::Stopped("Остановлено"));
                 continue;
             }
-            Ok(Command::Open) => {
-                if !browser.as_mut().is_some_and(Browser::alive) {
-                    browser = Browser::open()
-                }
-                let _ = tx.send(Event::Status(if browser.is_some() {
-                    "Включите Voice в Chromium"
+            Ok(action @ (Command::Login | Command::Open)) => {
+                let status = if login
+                    .as_mut()
+                    .is_some_and(|p| matches!(p.try_wait(), Ok(None)))
+                {
+                    "Сначала закройте окно входа Chromium"
+                } else if browser.as_mut().is_some_and(Browser::alive) {
+                    "Сначала закройте окно Voice"
+                } else if matches!(action, Command::Login) {
+                    login = Browser::login();
+                    if login.is_some() {
+                        "После входа закройте окно Chromium"
+                    } else {
+                        "Ошибка запуска Chromium"
+                    }
                 } else {
-                    "Не удалось запустить Chromium"
-                }));
+                    browser = Browser::open();
+                    if browser.is_some() {
+                        "Включите Voice в Chromium"
+                    } else {
+                        "Закройте Chromium профиля RGA и повторите"
+                    }
+                };
+                let _ = tx.send(Event::Status(status));
                 continue;
             }
             Ok(Command::Start(output, mode, seconds, active)) => {
@@ -104,7 +122,7 @@ pub fn work(rx: Receiver<Command>, tx: Sender<Event>) {
                     b.attach()?;
                     Some(b)
                 }) else {
-                    let _ = tx.send(Event::Stopped("Откройте ChatGPT и войдите в аккаунт"));
+                    let _ = tx.send(Event::Stopped("Нажмите «Открыть Voice»"));
                     continue;
                 };
                 if let Err(error) = voice::busy(b) {
