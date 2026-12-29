@@ -49,3 +49,4 @@ appsettings.Local.json
 appsettings.Development.json
 settings.local.json
 local.settings.json
+/target/
