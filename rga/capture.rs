@@ -1,7 +1,12 @@
 use image::{DynamicImage, codecs::jpeg::JpegEncoder, imageops::FilterType};
 use std::process::Command;
 
-pub fn monitors() -> Vec<String> {
+pub struct Monitor {
+    pub name: String,
+    pub x: i32,
+    pub y: i32,
+}
+pub fn monitors() -> Vec<Monitor> {
     let Ok(out) = Command::new("hyprctl").args(["-j", "monitors"]).output() else {
         return vec![];
     };
@@ -11,7 +16,13 @@ pub fn monitors() -> Vec<String> {
     outputs
         .iter()
         .filter(|m| m["disabled"] != true)
-        .filter_map(|m| Some(m["name"].as_str()?.to_owned()))
+        .filter_map(|m| {
+            Some(Monitor {
+                name: m["name"].as_str()?.to_owned(),
+                x: m["x"].as_i64()? as i32,
+                y: m["y"].as_i64()? as i32,
+            })
+        })
         .collect()
 }
 pub fn grab(output: &str) -> Option<DynamicImage> {
@@ -70,7 +81,7 @@ fn scene() {
 fn displays() {
     let screens = monitors();
     assert!(!screens.is_empty());
-    for screen in screens {
+    for Monitor { name: screen, .. } in screens {
         let f = grab(&screen).unwrap();
         assert!(f.width() <= 1920 && f.height() <= 1080);
         println!("{screen} {}×{}", f.width(), f.height());

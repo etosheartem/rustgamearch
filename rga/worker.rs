@@ -16,7 +16,7 @@ use std::{
 pub enum Command {
     Open,
     Start(String, Mode, u64, Arc<AtomicBool>),
-    Snap,
+    Snap(Instant),
     Stop,
     Quit,
 }
@@ -77,6 +77,7 @@ impl Run {
 pub fn work(rx: Receiver<Command>, tx: Sender<Event>) {
     let mut browser: Option<Browser> = None;
     let mut run: Option<Run> = None;
+    let mut last_tick = Instant::now();
     loop {
         let command = rx.recv_timeout(Duration::from_millis(800));
         let mut manual = false;
@@ -116,7 +117,8 @@ pub fn work(rx: Receiver<Command>, tx: Sender<Event>) {
                     active,
                 });
             }
-            Ok(Command::Snap) => manual = true,
+            Ok(Command::Snap(at)) if at <= last_tick => continue,
+            Ok(Command::Snap(_)) => manual = true,
             Err(RecvTimeoutError::Timeout) => {}
         }
         if let (Some(r), Some(b)) = (&mut run, &mut browser)
@@ -126,5 +128,6 @@ pub fn work(rx: Receiver<Command>, tx: Sender<Event>) {
             run = None;
             let _ = tx.send(Event::Stopped(e));
         }
+        last_tick = Instant::now();
     }
 }

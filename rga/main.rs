@@ -73,7 +73,7 @@ fn main() {
     let monitor = row("Весь монитор");
     let screens = capture::monitors();
     for s in &screens {
-        monitor.append_text(s)
+        monitor.append_text(&s.name)
     }
     monitor.set_active(Some(0));
     let mode = row("Когда отправлять");
@@ -119,19 +119,7 @@ fn main() {
     bottom.add(&hide);
     let quit = Button::with_label("Выйти");
     bottom.add(&quit);
-    let hud = Window::new(WindowType::Toplevel);
-    hud.init_layer_shell();
-    hud.set_namespace("rustgamearch");
-    hud.set_layer(Layer::Overlay);
-    for edge in [Edge::Top, Edge::Right] {
-        hud.set_anchor(edge, true);
-        hud.set_layer_shell_margin(edge, 18)
-    }
-    hud.set_keyboard_mode(gtk_layer_shell::KeyboardMode::None);
-    hud.connect_realize(|w| w.input_shape_combine_region(Some(&gtk::cairo::Region::create())));
-    let badge = Label::new(None);
-    badge.set_widget_name("badge");
-    hud.add(&badge);
+    let (hud, badge) = overlay_window();
     let active = Arc::new(AtomicBool::new(false));
     let mut running = false;
     let mut stopping = false;
@@ -180,7 +168,16 @@ fn main() {
                     return glib::ControlFlow::Break;
                 }
                 Event::Toggle if !running => {
-                    if let Some(output) = monitor.active_text().filter(|_| consent.is_active()) {
+                    if let Some(output) = monitor
+                        .active()
+                        .and_then(|i| screens.get(i as usize))
+                        .filter(|_| consent.is_active())
+                    {
+                        if let Some(display) = gtk::gdk::Display::default()
+                            .and_then(|d| d.monitor_at_point(output.x + 1, output.y + 1))
+                        {
+                            hud.set_monitor(&display);
+                        }
                         let m = [Mode::Idle, Mode::Interval, Mode::Change]
                             [mode.active().unwrap_or(0) as usize];
                         let secs = [10, 15, 30, 60][delay.active().unwrap_or(0) as usize];
@@ -188,7 +185,7 @@ fn main() {
                         running = true;
                         status.set_text("Проверка Voice…");
                         let _ =
-                            tx.send(Command::Start(output.to_string(), m, secs, active.clone()));
+                            tx.send(Command::Start(output.name.clone(), m, secs, active.clone()));
                     }
                 }
                 Event::Toggle | Event::Pause if running && !stopping => {
@@ -197,7 +194,7 @@ fn main() {
                     let _ = tx.send(Command::Stop);
                 }
                 Event::Manual if running && !stopping => {
-                    let _ = tx.send(Command::Snap);
+                    let _ = tx.send(Command::Snap(std::time::Instant::now()));
                 }
                 Event::Status(msg) => status.set_text(msg),
                 Event::Stopped(msg) => {
@@ -232,4 +229,43 @@ fn main() {
     });
     gtk::main();
     let _ = worker.join();
+}
+
+fn overlay_window() -> (Window, Label) {
+    let hud = Window::new(WindowType::Toplevel);
+    hud.init_layer_shell();
+    hud.set_namespace("rustgamearch");
+    hud.set_layer(Layer::Overlay);
+    for edge in [Edge::Top, Edge::Right] {
+        hud.set_anchor(edge, true);
+        hud.set_layer_shell_margin(edge, 18)
+    }
+    hud.set_keyboard_mode(gtk_layer_shell::KeyboardMode::None);
+    hud.connect_realize(|w| w.input_shape_combine_region(Some(&gtk::cairo::Region::create())));
+    let badge = Label::new(None);
+    badge.set_widget_name("badge");
+    hud.add(&badge);
+    (hud, badge)
+}
+
+#[test]
+#[ignore = "Требуются Hyprland и работающий трей"]
+fn desktop() {
+    gtk::init().unwrap();
+    assert!(gtk_layer_shell::is_supported());
+    let (tx, rx) = mpsc::channel();
+    let _tray = tray::Tray(tx).spawn().unwrap();
+    let (hud, badge) = overlay_window();
+    badge.set_text("RGA · Проверка");
+    hud.show_all();
+    glib::timeout_add_local_once(Duration::from_millis(650), gtk::main_quit);
+    gtk::main();
+    assert!(hud.is_mapped());
+    let layers = std::process::Command::new("hyprctl")
+        .args(["-j", "layers"])
+        .output()
+        .unwrap();
+    assert!(String::from_utf8_lossy(&layers.stdout).contains("rustgamearch"));
+    hud.hide();
+    assert!(rx.try_recv().is_err());
 }
