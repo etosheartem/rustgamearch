@@ -1,1 +1,2 @@
+mod browser;
 fn main() {}
