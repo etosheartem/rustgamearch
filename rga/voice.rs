@@ -17,6 +17,7 @@ fn step(b: &mut Browser, action: &str, data: &str) -> Result<String> {
         .eval(&format!("({script})('{action}','{data}')"))
         .ok_or("Нет связи с Chromium")?;
     match v.as_str() {
+        Some("form") => Err("Не найдено поле ввода Voice"),
         Some("voice") => Err("Включите голосовой режим в ChatGPT"),
         Some("limit") => Err("Достигнут лимит ChatGPT"),
         Some("draft") => Err("Очистите черновик и вложения"),
@@ -102,4 +103,31 @@ fn mobile_and_cancel() {
         assert_eq!(send(&mut b, &jpeg, &active), Err("Остановлено"));
     });
     assert_eq!(b.eval("sent"), Some(serde_json::json!(1)));
+}
+
+#[test]
+fn integrated_voice() {
+    let mut b = crate::browser::fixture();
+    b.eval(r#"document.body.innerHTML='<textarea id="mobile-composer-prompt" hidden></textarea><form data-chatgpt-composer><div contenteditable="true" role="textbox"></div><button type="button" aria-label="Начать диктовать"></button><button type="submit"></button></form>';
+    const form=document.querySelector('form'), mic=form.querySelector('button');
+    let sent=0;
+    form.onpaste=e=>{e.preventDefault();form.insertAdjacentHTML('beforeend','<img width=40 height=40 alt="JPEG">')};
+    form.onsubmit=e=>{e.preventDefault();sent++;form.lastChild.remove()}; true"#).unwrap();
+    assert!(busy(&mut b).is_err());
+    for label in [
+        "Включить микрофон",
+        "Выключить микрофон",
+        "Отключить микрофон",
+        "Turn off microphone",
+        "Unmute",
+    ] {
+        b.eval(&format!("mic.ariaLabel='{label}'"));
+        assert_eq!(busy(&mut b), Ok(false));
+    }
+    b.eval("mic.ariaLabel='Включить микрофон'");
+    let jpeg = crate::capture::jpeg(&image::DynamicImage::new_rgb8(80, 50)).unwrap();
+    send(&mut b, &jpeg, &AtomicBool::new(true)).unwrap();
+    assert_eq!(b.eval("sent"), Some(serde_json::json!(1)));
+    b.eval("mic.hidden=true");
+    assert!(busy(&mut b).is_err());
 }

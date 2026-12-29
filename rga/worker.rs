@@ -16,6 +16,7 @@ use std::{
 pub enum Command {
     Login,
     Open,
+    Check,
     Start(String, Mode, u64, Arc<AtomicBool>),
     Snap(Instant),
     Stop,
@@ -25,6 +26,7 @@ pub enum Command {
 pub enum Event {
     Login,
     Open,
+    Check,
     Hide,
     Toggle,
     Status(&'static str),
@@ -115,6 +117,22 @@ pub fn work(rx: Receiver<Command>, tx: Sender<Event>) {
                     }
                 };
                 let _ = tx.send(Event::Status(status));
+                continue;
+            }
+            Ok(Command::Check) => {
+                let msg = match browser.as_mut().filter(|_| run.is_none()) {
+                    Some(b) => match b
+                        .attach()
+                        .ok_or("Оставьте одну вкладку ChatGPT")
+                        .and_then(|_| voice::busy(b))
+                    {
+                        Ok(true) => "Voice подключён · идёт разговор",
+                        Ok(false) => "Voice подключён · захват выключен",
+                        Err(e) => e,
+                    },
+                    None => "Нажмите «Открыть Voice»",
+                };
+                let _ = tx.send(Event::Status(msg));
                 continue;
             }
             Ok(Command::Start(output, mode, seconds, active)) => {

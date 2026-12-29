@@ -6,11 +6,24 @@
   };
   if (document.querySelector('[data-testid="usage-limit-error"],[data-testid="quota-error"]')) return 'limit';
   if (document.querySelector('[data-testid="composer-error"],[data-testid="message-error"]')) return 'error';
-  if (!document.querySelector('[data-testid="end-voice-mode-button"],[data-testid="voice-mode-composer"],button[aria-label="Завершить голосовой режим"],button[aria-label="End voice mode"]')) return 'voice';
-  const box = one('#prompt-textarea') || one('textarea#mobile-composer-prompt') || one('form[data-chatgpt-composer] [role=textbox][contenteditable=true]') || one('[data-testid=voice-mode-composer][contenteditable=true]');
-  const form = box?.closest('form');
-  if (!form || box.matches(':disabled,[aria-disabled=true]')) return 'form';
-  const preview = form.querySelector('[data-testid="file-thumbnail"],[data-testid="file-thumbnail-container"],[data-testid="attachment"],[data-testid^="composer-attachment"],[data-testid*="attachment-preview"],[data-testid="remove-file-button"],img[src^="blob:"]');
+  const visible = el => el.getClientRects().length && !el.closest('[hidden],[inert],[aria-hidden=true]') &&
+    getComputedStyle(el).visibility === 'visible';
+  const editors = [...document.querySelectorAll(
+    '#prompt-textarea,textarea#mobile-composer-prompt,form[data-chatgpt-composer] [role=textbox][contenteditable=true],'+
+    '[data-testid=voice-mode-composer]:is(textarea,[contenteditable=true]),[data-testid=voice-mode-composer] :is(textarea,[contenteditable=true])'
+  )].filter(visible);
+  const box = editors.length === 1 ? editors[0] : null;
+  const form = box?.closest('form,[data-testid=voice-mode-composer]');
+  const end = [...document.querySelectorAll('button,[data-testid=voice-mode-composer]')].some(el =>
+    (el.matches('[data-testid="end-voice-mode-button"],[data-testid="voice-mode-composer"]') ||
+     /^(?:завершить|закончить|остановить|выйти из) голосов(?:ой|ого) (?:режим[а]?|чат[а]?|разговор[а]?)$|^(?:end|exit) voice (?:mode|chat)$/i.test(el.ariaLabel)) && visible(el));
+  const mic = form?.matches('form[data-chatgpt-composer]') &&
+    [...form.querySelectorAll('button')].some(btn => visible(btn) &&
+      /^(?:(?:включить|выключить|отключить|вкл\.|выкл\.) микрофон|turn (?:on|off) microphone|(?:un)?mute(?: microphone)?)$/i.test(btn.ariaLabel));
+  if (!end && !mic) return 'voice';
+  if (!form || box.matches(':disabled,[aria-disabled=true],[readonly]')) return 'form';
+  const preview = form.querySelector('[data-testid="file-thumbnail"],[data-testid="file-thumbnail-container"],[data-testid="attachment"],[data-testid^="composer-attachment"],[data-testid*="attachment-preview"],[data-testid="remove-file-button"],img[src^="blob:"]') ||
+    (form.matches('form[data-chatgpt-composer]') && [...form.querySelectorAll('img')].some(img => visible(img) && !img.closest('button')));
   if (action === 'confirm') return preview ? 'wait' : 'done';
   if (document.querySelector('[data-testid="stop-button"],[data-testid="voice-speaking"],[data-testid="user-speaking"]') ||
       [...document.querySelectorAll('audio,video')].some(m => !m.paused && !m.ended && !m.muted && m.volume > 0)) return 'busy';
@@ -26,7 +39,7 @@
   if (preview) return 'draft';
   if (action === 'probe') return 'ready';
   const select = 'input[type=file]:not(:disabled)';
-  const input = one('#octane-mobile-composer-photos-input:not(:disabled)', form) || one(select, form) || one(select) || one('input[type=file][accept*="image"]:not(:disabled)');
+  const input = one('#octane-mobile-composer-photos-input:not(:disabled)', form) || one(select, form) || one('input[type=file][accept*="image"]:not(:disabled)', form);
 
   const dt = new DataTransfer();
   dt.items.add(new File([Uint8Array.from(atob(data), c => c.charCodeAt(0))], 'rga.jpg', {type:'image/jpeg'}));

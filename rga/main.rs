@@ -58,6 +58,8 @@ fn main() {
     let open = Button::with_label("Открыть Voice");
     actions.add(&login);
     actions.add(&open);
+    let check = Button::with_label("Проверить Voice");
+    actions.add(&check);
     root.add(&actions);
     let hint = Label::new(Some(
         "После входа закройте Chromium и нажмите
@@ -137,6 +139,7 @@ fn main() {
         (&quit, Event::Exit),
         (&login, Event::Login),
         (&open, Event::Open),
+        (&check, Event::Check),
         (&hide, Event::Hide),
     ];
     for (button, event) in buttons {
@@ -169,6 +172,9 @@ fn main() {
                 Event::Hide => window.hide(),
                 Event::Login => {
                     let _ = tx.send(Command::Login);
+                }
+                Event::Check => {
+                    let _ = tx.send(Command::Check);
                 }
                 Event::Open => {
                     let _ = tx.send(Command::Open);
