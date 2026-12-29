@@ -74,6 +74,10 @@ fn local_voice() {
     send(&mut b, &jpeg, &AtomicBool::new(true)).unwrap();
     assert!(send(&mut b, &jpeg, &AtomicBool::new(false)).is_err());
     assert_eq!(b.eval("clicks"), Some(serde_json::json!(1)));
+    b.eval(r#"form.querySelector('input').remove(); form.dataset.chatgptComposer=''; button.type='submit'; button.removeAttribute('data-testid'); button.onclick=e=>{e.preventDefault();clicks++;form.lastChild.remove()};
+    box.onpaste=e=>{if(e.clipboardData.files.length===1) form.insertAdjacentHTML('beforeend','<i data-testid="attachment"></i>')}"#);
+    send(&mut b, &jpeg, &AtomicBool::new(true)).unwrap();
+    assert_eq!(b.eval("clicks"), Some(serde_json::json!(2)));
     b.eval("button.dataset.testid='quota-error'");
     assert!(busy(&mut b).is_err())
 }
