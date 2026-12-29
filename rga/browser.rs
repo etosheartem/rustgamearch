@@ -135,8 +135,9 @@ pub fn fixture() -> Browser {
         "about:blank",
     ])
     .arg(format!(
-        "--user-data-dir=/tmp/rga-fixture-{}",
-        std::process::id()
+        "--user-data-dir=/tmp/rga-fixture-{}-{:?}",
+        std::process::id(),
+        std::thread::current().id()
     ));
     let mut b = Browser::launch(cmd).unwrap();
     for _ in 0..30 {
