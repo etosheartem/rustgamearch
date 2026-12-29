@@ -6,3 +6,27 @@ button:disabled, button#primary:disabled { background: #1c2530; color: #8797a9; 
 #warning { color: #edc28c; font-size: 13px; }
 #badge, #status { background: #152e30; color: #88edd0; padding: 12px 16px; font-weight: bold; }
 #status { border-radius: 9px; }
+
+/* GTK 3 renders combo popups in a separate menu window. */
+window.popup, menu, .menu {
+  background: #192432;
+  color: #eef5fc;
+  opacity: 1;
+}
+menu {
+  border: 1px solid #536779;
+  padding: 4px;
+  border-radius: 8px;
+}
+menuitem, menuitem cellview {
+  background: #192432;
+  color: #eef5fc;
+}
+menuitem {
+  padding: 9px 12px;
+  border-radius: 5px;
+}
+menuitem:hover, menuitem:hover cellview, menuitem:selected, menuitem:selected cellview {
+  background: #72e3c5;
+  color: #102925;
+}
