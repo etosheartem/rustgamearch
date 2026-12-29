@@ -1,5 +1,7 @@
 (action, data) => {
   if (location.origin !== 'https://chatgpt.com') return 'origin';
+  if (document.querySelector('#challenge-running,#challenge-stage,#challenge-form,#cf-challenge-running') ||
+      /^(Один момент|Just a moment|Подождите)(?:\.{3}|…)$/i.test(document.title)) return 'challenge';
   const one = (selector, parent = document) => {
     const found = parent.querySelectorAll(selector);
     return found.length === 1 ? found[0] : null;

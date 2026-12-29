@@ -17,6 +17,7 @@ fn step(b: &mut Browser, action: &str, data: &str) -> Result<String> {
         .eval(&format!("({script})('{action}','{data}')"))
         .ok_or("Нет связи с Chromium")?;
     match v.as_str() {
+        Some("challenge") => Err("Пройдите проверку Cloudflare в Chromium"),
         Some("form") => Err("Не найдено поле ввода Voice"),
         Some("voice") => Err("Включите голосовой режим в ChatGPT"),
         Some("limit") => Err("Достигнут лимит ChatGPT"),
@@ -58,6 +59,9 @@ pub fn send(b: &mut Browser, jpeg: &[u8], active: &AtomicBool) -> Result<()> {
 fn local_voice() {
     let mut b = crate::browser::fixture();
     assert!(busy(&mut b).is_err());
+    b.eval("document.title='Один момент...'");
+    assert_eq!(busy(&mut b), Err("Пройдите проверку Cloudflare в Chromium"));
+    b.eval("document.title='ChatGPT'");
     b.eval(r#"document.body.innerHTML='<form><div id="prompt-textarea"></div><input type=file><button type=button data-testid="send-button"></button></form><button data-testid="end-voice-mode-button"></button>';
  const form=document.querySelector('form'), box=form.firstChild, button=form.lastChild;
  let clicks=0;
