@@ -50,3 +50,7 @@ appsettings.Development.json
 settings.local.json
 local.settings.json
 /target/
+
+/packaging/arch/pkg/
+/packaging/arch/src/
+/packaging/arch/*.pkg.tar.*

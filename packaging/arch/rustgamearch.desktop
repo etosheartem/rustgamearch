@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=RGA — Игровой помощник
+Comment=Голосовой режим ChatGPT и снимки игрового экрана
+Exec=rga
+Icon=camera-photo
+Terminal=false
+Categories=Game;
+Keywords=RGA;rustgamearch;ChatGPT;Voice;
+StartupWMClass=rga

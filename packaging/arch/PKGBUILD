@@ -1,0 +1,27 @@
+pkgname=rustgamearch
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='Игровой помощник ChatGPT Voice для Hyprland'
+arch=(x86_64)
+url='https://github.com/etosheartem/rustgamearch'
+license=(MIT)
+depends=(chromium grim gtk3 gtk-layer-shell hyprland coreutils glibc gcc-libs)
+makedepends=(cargo pkgconf)
+options=(!debug)
+
+build() {
+    cd "$startdir/../.."
+    cargo build --release --locked
+}
+
+check() {
+    cd "$startdir/../.."
+    cargo test --locked
+}
+
+package() {
+    cd "$startdir/../.."
+    install -Dm755 target/release/rga "$pkgdir/usr/bin/rga"
+    install -Dm644 packaging/arch/rustgamearch.desktop "$pkgdir/usr/share/applications/rustgamearch.desktop"
+    install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}
