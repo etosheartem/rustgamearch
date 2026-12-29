@@ -13,9 +13,7 @@ fn step(b: &mut Browser, action: &str, data: &str) -> Result<String> {
         "location.origin !== 'https://chatgpt.com'",
         "location.href !== 'about:blank'",
     );
-    let v = b
-        .eval(&format!("({script})('{action}','{data}')"))
-        .ok_or("Нет связи с Chromium")?;
+    let v = b.evaluate(&format!("({script})('{action}','{data}')"))?;
     match v.as_str() {
         Some("challenge") => Err("Пройдите проверку Cloudflare в Chromium"),
         Some("form") => Err("Не найдено поле ввода Voice"),
@@ -134,4 +132,29 @@ fn integrated_voice() {
     assert_eq!(b.eval("sent"), Some(serde_json::json!(1)));
     b.eval("mic.hidden=true");
     assert!(busy(&mut b).is_err());
+}
+
+#[test]
+fn full_hd_upload() {
+    let mut b = crate::browser::fixture();
+    b.eval(r#"document.body.innerHTML='<form><textarea id="prompt-textarea"></textarea><input type=file><button type=button data-testid="send-button" disabled></button></form><button data-testid="end-voice-mode-button"></button>';
+      const form=document.querySelector('form'),send=form.lastChild;
+      let received=0;
+      form.onchange=async e=>{
+        const file=e.target.files[0], frame=await createImageBitmap(file);
+        if(frame.width!==1920 || frame.height!==1080) return;
+        received=file.size;
+        form.insertAdjacentHTML('beforeend','<i data-testid="attachment"></i>');
+        send.disabled=false;
+      };
+      send.onclick=()=>form.lastChild.remove(); true"#).unwrap();
+    let mut seed = 42u32;
+    let frame = image::RgbImage::from_fn(1920, 1080, |_, _| {
+        seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+        image::Rgb([(seed >> 24) as u8, (seed >> 16) as u8, (seed >> 8) as u8])
+    });
+    let jpeg = crate::capture::jpeg(&frame.into()).unwrap();
+    assert!(jpeg.len() > 1_000_000);
+    send(&mut b, &jpeg, &AtomicBool::new(true)).unwrap();
+    assert_eq!(b.eval("received"), Some(serde_json::json!(jpeg.len())));
 }

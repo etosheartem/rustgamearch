@@ -113,13 +113,29 @@ impl Browser {
             .to_owned();
         Some(())
     }
-    pub fn eval(&mut self, expression: &str) -> Option<Value> {
-        self.call(
+    pub fn evaluate(&mut self, expression: &str) -> Result<Value, &'static str> {
+        let Some(reply) = self.call(
             "Runtime.evaluate",
             json!({"expression":expression,"returnByValue":true,"timeout":2500}),
-        )?["result"]
+        ) else {
+            return Err(if self.alive() {
+                "Вкладка не отвечает. Проверьте Voice"
+            } else {
+                "Chromium закрыт. Откройте Voice снова"
+            });
+        };
+        if reply.get("exceptionDetails").is_some() {
+            return Err("Ошибка скрипта на странице ChatGPT");
+        }
+        reply["result"]
             .get("value")
             .cloned()
+            .ok_or("Страница не вернула результат")
+    }
+
+    #[cfg(test)]
+    pub fn eval(&mut self, expression: &str) -> Option<Value> {
+        self.evaluate(expression).ok()
     }
 }
 impl Drop for Browser {
@@ -189,4 +205,21 @@ fn login_is_uncontrolled() {
             .ends_with("/.local/share/rustgamearch/chromium")
     );
     assert_eq!(args[1], "https://chatgpt.com/");
+}
+
+#[test]
+fn distinguish_page_error_from_closed_browser() {
+    let mut b = fixture();
+    assert_eq!(
+        b.evaluate("throw new Error('test')"),
+        Err("Ошибка скрипта на странице ChatGPT")
+    );
+    assert_eq!(b.evaluate("true"), Ok(json!(true)));
+    b.session.clear();
+    let _ = b.call("Browser.close", json!({}));
+    b.child.wait().unwrap();
+    assert_eq!(
+        b.evaluate("true"),
+        Err("Chromium закрыт. Откройте Voice снова")
+    );
 }
